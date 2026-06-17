@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>次の予定日 計算</title>
+<!-- ===== PWA設定（ホーム画面アイコン対応） ===== -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a6b9a">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<!-- iOS Safari 用 -->
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="予定日計算">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<!-- 検索エンジン除外 -->
+<meta name="robots" content="noindex, nofollow, noarchive">
+<style>
+  :root{
+    --primary:#1a6b9a; --primary-d:#13577f; --bg:#eef3f6; --card:#fff;
+    --ink:#1f2d3a; --sub:#5f7180; --line:#dbe4ea;
+    --ok:#2e7d52; --warn:#c77a14; --off:#9aa7b2; --holiday:#c0392b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.5;
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  header{
+    background:var(--primary); color:#fff; padding:14px 16px;
+    display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5;
+  }
+  header h1{font-size:17px; margin:0; font-weight:700; letter-spacing:.02em}
+  header .ico{font-size:20px}
+  main{max-width:560px; margin:0 auto; padding:14px 14px 40px}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:16px; margin-bottom:14px; box-shadow:0 1px 2px rgba(0,0,0,.04);
+  }
+  .card h2{font-size:14px; margin:0 0 12px; color:var(--sub); font-weight:700;
+    display:flex; align-items:center; gap:7px}
+  label{font-size:12px; color:var(--sub); display:block; margin:0 0 5px}
+  input[type=number],input[type=date],select{
+    font-size:16px; padding:10px 12px; border:1.5px solid var(--line);
+    border-radius:10px; background:#fff; color:var(--ink); width:100%;
+  }
+  input:focus,select:focus{outline:none; border-color:var(--primary)}
+  .row{display:flex; gap:10px; align-items:flex-end}
+  .row > div{flex:1}
+  .presets{display:flex; flex-wrap:wrap; gap:8px; margin-top:4px}
+  .presets button{
+    font-size:13px; padding:8px 12px; border:1.5px solid var(--primary);
+    background:#fff; color:var(--primary); border-radius:999px; font-weight:600;
+    cursor:pointer; transition:.12s;
+  }
+  .presets button:active{background:var(--primary); color:#fff}
+  .startline{display:flex; gap:8px; align-items:center; margin-top:12px; flex-wrap:wrap}
+  .startline label{margin:0}
+  .startline input[type=date]{width:auto; flex:1; min-width:150px}
+  .reset{font-size:12px; color:var(--primary); background:none; border:none;
+    cursor:pointer; padding:6px 4px; text-decoration:underline}
+
+  /* 結果 */
+  .result{
+    margin-top:14px; padding:16px; border-radius:12px;
+    background:linear-gradient(180deg,#f4f9fc,#eaf3f8); border:1px solid #d4e4ee;
+    text-align:center;
+  }
+  .result.holiday{background:linear-gradient(180deg,#fdf0ee,#fbe6e3); border-color:#f0cdc7}
+  .result .big{font-size:30px; font-weight:800; letter-spacing:.01em; margin:2px 0}
+  .result .dow{font-size:18px; font-weight:700}
+  .result .dow.sun{color:var(--holiday)} .result .dow.sat{color:#2f6fb0}
+  .result .delta{font-size:13px; color:var(--sub)}
+  .result .holname{display:inline-block; margin-top:8px; font-size:13px;
+    color:#fff; background:var(--holiday); padding:3px 12px; border-radius:999px; font-weight:700}
+  .slots{display:flex; gap:8px; justify-content:center; margin-top:12px}
+  .slot{flex:1; max-width:120px; border-radius:10px; padding:8px 6px; font-size:13px; font-weight:700}
+  .slot small{display:block; font-size:11px; font-weight:600; opacity:.8; margin-bottom:1px}
+  .slot.open{background:#e3f3ea; color:var(--ok); border:1px solid #bfe3cd}
+  .slot.closed{background:#eef1f3; color:var(--off); border:1px solid #dde3e8}
+  .closedall{margin-top:12px; font-size:15px; font-weight:800; color:var(--holiday)}
+  .placeholder{color:var(--sub); font-size:13px; text-align:center; padding:8px}
+  footer{text-align:center; color:var(--sub); font-size:11px; padding:6px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <span class="ico">📅</span>
+  <h1>次の予定日 計算</h1>
+</header>
+
+<main>
+  <!-- 日数 → 日付 -->
+  <section class="card">
+    <h2>① 何日後 → 日付</h2>
+    <div class="row">
+      <div>
+        <label for="num">数値</label>
+        <input type="number" id="num" inputmode="numeric" min="0" value="7">
+      </div>
+      <div>
+        <label for="unit">単位</label>
+        <select id="unit">
+          <option value="d">日後</option>
+          <option value="w">週後</option>
+          <option value="m">ヶ月後</option>
+        </select>
+      </div>
+    </div>
+    <div class="presets" id="presets"></div>
+    <div class="startline">
+      <label for="start">起点日</label>
+      <input type="date" id="start">
+      <button class="reset" id="resetStart">今日に戻す</button>
+    </div>
+    <div id="fwdResult" class="result"><div class="placeholder">数値を入れると結果が出ます</div></div>
+  </section>
+
+  <!-- 日付 → 何日後（逆引き） -->
+  <section class="card">
+    <h2>② 日付 → 何日後（逆引き）</h2>
+    <label for="target">対象の日付</label>
+    <input type="date" id="target">
+    <div id="revResult" class="result"><div class="placeholder">日付を選ぶと「今日から何日後」が出ます</div></div>
+  </section>
+
+  <footer>診療体制に基づく休診判定・祝日は自動計算（運用前にご確認ください）</footer>
+</main>
+
+<script>
+/* ===== 日付ユーティリティ ===== */
+function ymd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function todayYmd(){ return ymd(new Date()); }
+function parseYmd(s){ const [y,m,d]=s.split('-').map(Number); return new Date(y, m-1, d); }
+const DOW = ['日','月','火','水','木','金','土'];
+
+/* ===== 日本の祝日（予約管理アプリと同ロジック） ===== */
+const _holCache={};
+function _nthMonday(year, month, n){
+  const firstDow=new Date(year, month-1, 1).getDay();
+  const offset=(1 - firstDow + 7)%7;
+  return 1 + offset + (n-1)*7;
+}
+function holidaysOfYear(year){
+  if(_holCache[year]) return _holCache[year];
+  const m={};
+  const set=(mo,d,name)=>{ if(d>=1) m[`${year}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`]=name; };
+  set(1,1,'元日');
+  set(1,_nthMonday(year,1,2),'成人の日');
+  set(2,11,'建国記念の日');
+  set(2,23,'天皇誕生日');
+  set(3, Math.floor(20.8431 + 0.242194*(year-1980) - Math.floor((year-1980)/4)), '春分の日');
+  set(4,29,'昭和の日');
+  set(5,3,'憲法記念日');
+  set(5,4,'みどりの日');
+  set(5,5,'こどもの日');
+  set(7,_nthMonday(year,7,3),'海の日');
+  set(8,11,'山の日');
+  set(9,_nthMonday(year,9,3),'敬老の日');
+  set(9, Math.floor(23.2488 + 0.242194*(year-1980) - Math.floor((year-1980)/4)), '秋分の日');
+  set(10,_nthMonday(year,10,2),'スポーツの日');
+  set(11,3,'文化の日');
+  set(11,23,'勤労感謝の日');
+  const base={...m};
+  for(const ds of Object.keys(base)){
+    const d=new Date(ds+'T00:00:00');
+    const gap=new Date(d); gap.setDate(gap.getDate()+1);
+    const after=new Date(d); after.setDate(after.getDate()+2);
+    if(base[ymd(after)] && !base[ymd(gap)] && gap.getDay()!==0) m[ymd(gap)]='国民の休日';
+  }
+  for(const ds of Object.keys(base)){
+    const d=new Date(ds+'T00:00:00');
+    if(d.getDay()===0){
+      const nx=new Date(d);
+      do{ nx.setDate(nx.getDate()+1); }while(m[ymd(nx)]);
+      m[ymd(nx)]='振替休日';
+    }
+  }
+  _holCache[year]=m;
+  return m;
+}
+function holidayName(ds){ return holidaysOfYear(parseInt(ds.slice(0,4),10))[ds] || null; }
+
+/* ===== 診療体制（予約管理アプリ既定と同じ）→ 午前/午後の診療有無 ===== */
+const SCHEDULE = {
+  0:{am:false,pm:false}, // 日 休診
+  1:{am:true, pm:true },  // 月
+  2:{am:true, pm:true },  // 火
+  3:{am:true, pm:false},  // 水 午前のみ
+  4:{am:false,pm:true },  // 木 午後のみ
+  5:{am:true, pm:true },  // 金
+  6:{am:true, pm:false}   // 土 午前のみ
+};
+function statusFor(ds){
+  const dow = parseYmd(ds).getDay();
+  const hol = holidayName(ds);
+  if(hol) return {am:false, pm:false, closedAll:true, holiday:hol};
+  const s = SCHEDULE[dow];
+  return {am:s.am, pm:s.pm, closedAll:(!s.am && !s.pm), holiday:null};
+}
+
+/* ===== クイックプリセット ===== */
+const PRESETS = [
+  {label:'1週後', n:1, u:'w'},
+  {label:'2週後', n:2, u:'w'},
+  {label:'3週後', n:3, u:'w'},
+  {label:'4週後', n:4, u:'w'},
+  {label:'1ヶ月後', n:1, u:'m'},
+  {label:'2ヶ月後', n:2, u:'m'},
+  {label:'3ヶ月後', n:3, u:'m'},
+];
+
+/* ===== 計算 ===== */
+function addInterval(startDs, n, unit){
+  const d = parseYmd(startDs);
+  if(unit==='d') d.setDate(d.getDate()+n);
+  else if(unit==='w') d.setDate(d.getDate()+n*7);
+  else if(unit==='m') d.setMonth(d.getMonth()+n);
+  return ymd(d);
+}
+function daysBetween(fromDs, toDs){
+  const a=parseYmd(fromDs), b=parseYmd(toDs);
+  return Math.round((b - a)/86400000);
+}
+
+/* ===== 結果カードのHTML ===== */
+function slotsHtml(st){
+  if(st.closedAll) return '';
+  const cell=(name,open)=>`<div class="slot ${open?'open':'closed'}"><small>${name}</small>${open?'診療':'休診'}</div>`;
+  return `<div class="slots">${cell('午前',st.am)}${cell('午後',st.pm)}</div>`;
+}
+function resultHtml(ds, deltaText){
+  const d = parseYmd(ds);
+  const dow = d.getDay();
+  const st = statusFor(ds);
+  const dowCls = dow===0?'sun':dow===6?'sat':'';
+  let body = `<div class="delta">${deltaText}</div>`;
+  body += `<div class="big">${d.getMonth()+1}月${d.getDate()}日</div>`;
+  body += `<div class="dow ${dowCls}">（${DOW[dow]}）</div>`;
+  if(st.holiday) body += `<div class="holname">🎌 ${st.holiday}</div>`;
+  if(st.closedAll) body += `<div class="closedall">休診日</div>`;
+  body += slotsHtml(st);
+  return {html:body, holiday:!!st.holiday};
+}
+
+/* ===== ① 日数→日付 ===== */
+const numEl=document.getElementById('num');
+const unitEl=document.getElementById('unit');
+const startEl=document.getElementById('start');
+const fwdEl=document.getElementById('fwdResult');
+function calcForward(){
+  const n = parseInt(numEl.value,10);
+  const start = startEl.value || todayYmd();
+  if(isNaN(n)){ fwdEl.className='result'; fwdEl.innerHTML='<div class="placeholder">数値を入れてください</div>'; return; }
+  const unit = unitEl.value;
+  const resultDs = addInterval(start, n, unit);
+  const unitLabel = unit==='d'?`${n}日後`:unit==='w'?`${n}週後`:`${n}ヶ月後`;
+  const fromToday = daysBetween(todayYmd(), resultDs);
+  let delta = (start===todayYmd()) ? `今日から ${unitLabel}（${fromToday}日後）`
+                                   : `起点 ${start.slice(5).replace('-','/')} から ${unitLabel}（今日から${fromToday>=0?fromToday+'日後':(-fromToday)+'日前'}）`;
+  const r = resultHtml(resultDs, delta);
+  fwdEl.className = 'result' + (r.holiday?' holiday':'');
+  fwdEl.innerHTML = r.html;
+}
+
+/* ===== ② 日付→何日後 ===== */
+const targetEl=document.getElementById('target');
+const revEl=document.getElementById('revResult');
+function calcReverse(){
+  const t = targetEl.value;
+  if(!t){ revEl.className='result'; revEl.innerHTML='<div class="placeholder">日付を選んでください</div>'; return; }
+  const diff = daysBetween(todayYmd(), t);
+  let delta = diff===0 ? '今日' : diff>0 ? `今日から ${diff}日後` : `今日から ${-diff}日前`;
+  const r = resultHtml(t, delta);
+  revEl.className = 'result' + (r.holiday?' holiday':'');
+  revEl.innerHTML = r.html;
+}
+
+/* ===== プリセット描画 ===== */
+const presetHost=document.getElementById('presets');
+PRESETS.forEach(p=>{
+  const b=document.createElement('button');
+  b.textContent=p.label;
+  b.onclick=()=>{ numEl.value=p.n; unitEl.value=p.u; calcForward(); };
+  presetHost.appendChild(b);
+});
+
+/* ===== 初期化・イベント ===== */
+function initToday(){
+  const t=todayYmd();
+  startEl.value=t;
+}
+document.getElementById('resetStart').onclick=()=>{ startEl.value=todayYmd(); calcForward(); };
+[numEl,unitEl,startEl].forEach(el=>el.addEventListener('input', calcForward));
+targetEl.addEventListener('input', calcReverse);
+
+/* 日付が変わったら「今日」基準を更新（開きっぱなし対策） */
+let lastDay=todayYmd();
+function refreshIfDayChanged(){
+  if(document.visibilityState!=='visible') return;
+  const now=todayYmd();
+  if(now!==lastDay){ lastDay=now; calcForward(); calcReverse(); }
+}
+['visibilitychange','focus','pageshow'].forEach(ev=>window.addEventListener(ev, refreshIfDayChanged));
+setInterval(refreshIfDayChanged, 60000);
+
+initToday();
+calcForward();
+</script>
+</body>
+</html>

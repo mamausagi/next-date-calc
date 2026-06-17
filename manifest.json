@@ -1,0 +1,17 @@
+{
+  "name": "次の予定日 計算",
+  "short_name": "予定日計算",
+  "description": "今日から何日後・何週後・何ヶ月後の日付を計算。曜日・祝日・休診も自動表示。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eef3f6",
+  "theme_color": "#1a6b9a",
+  "lang": "ja",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
